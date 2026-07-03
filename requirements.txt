@@ -1,0 +1,18 @@
+# section scraping
+google-play-scraper
+
+#section preprocessing & data handling
+pandas
+numpy
+nltk
+Sastrawi
+
+# section model training & deep learning
+torch
+transformers
+accelerate
+
+# section evaluation & visualization
+scikit-learn
+matplotlib
+seaborn==0.13.2

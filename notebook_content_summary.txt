@@ -1,0 +1,1035 @@
+================================================================================
+NOTEBOOK CONTENT SUMMARY
+Total cells: 66 | Code: 57 | Markdown: 9
+Images extracted: 1
+================================================================================
+
+--- MARKDOWN CELLS (Structure / Documentation) ---
+
+[Cell 7] MARKDOWN:
+**TEKS PREPROCESSING**
+
+[Cell 14] MARKDOWN:
+**Pipeline for Exp 1** [ML Klasik]
+
+[Cell 17] MARKDOWN:
+Saya pisah data preprocessing untuk esperiment 1 dan experiment 2-3
+
+[Cell 25] MARKDOWN:
+EXPERIMENT 1 [RANDOM FORES X TF-ID]
+
+[Cell 34] MARKDOWN:
+### 1. Augmentasi Data 'Neutral' untuk Menyeimbangkan Kelas
+
+[Cell 36] MARKDOWN:
+**EKSPERIMENT 2 [LSTM - TF-IDF]**
+
+[Cell 45] MARKDOWN:
+**Membangun Model LSTM**
+
+[Cell 50] MARKDOWN:
+[EXPERIMENT 3] IndoBERT x SOTA
+
+
+[Cell 64] MARKDOWN:
+### IndoBERT Model Testing with Custom Text
+
+
+--- CODE CELLS (Source Code) ---
+
+[Cell 0] CODE:
+pip install google-play-scraper
+------------------------------------------------------------
+[Cell 1] CODE:
+import pandas as pd
+import time
+import random
+import os
+from google_play_scraper import reviews, Sort
+------------------------------------------------------------
+[Cell 2] CODE:
+def scrape_my_pertamina(target_data=10000):
+    app_id = 'com.dafturn.mypertamina'
+    checkpoint_file = "mypertamina_checkpoint.csv"
+    all_reviews = []
+    continuation_token = None
+
+    # 1. Cek apakah ada file checkpoint sebelumnya
+    if os.path.exists(checkpoint_file):
+        df_existing = pd.read_csv(checkpoint_file)
+        all_reviews = df_existing.to_dict('records')
+        print(f"Melanjutkan dari checkpoint: {len(all_reviews)} ulasan ditemukan.")
+    else:
+        print("Memulai scraping dari awal...")
+
+    # 2. Proses Scraping Loop
+    while len(all_reviews) < target_data:
+        try:
+            # Mengambil batch data (200 ulasan per tarikan)
+            result, continuation_token = reviews(
+                app_id,
+                lang='id',
+                country='id',
+                sort=Sort.NEWEST,
+                count=200,
+                continuation_token=continuation_token
+            )
+
+            if not result:
+                print("⚠️ Tidak ada ulasan lagi yang bisa diambil.")
+                break
+
+            all_reviews.extend(result)
+            print(f"📊 Progress: {len(all_reviews)}/{target_data}")
+
+            # 3. Simpan Checkpoint setiap kali kelipatan 500
+            if len(all_reviews) % 500 < 200:
+                pd.DataFrame(all_reviews).to_csv(checkpoint_file, index=False)
+                print("Checkpoint berhasil disimpan.")
+
+            # Jeda waktu agar tidak dianggap bot oleh Google
+            time.sleep(random.uniform(1.5, 
+------------------------------------------------------------
+[Cell 3] CODE:
+# Contoh penggunaan fungsi:
+# Pastikan Anda telah menginstal google_play_scraper: pip install google-play-scraper
+# Jalankan fungsi untuk mendapatkan 10000 ulasan (atau lebih, sesuai target_data)
+df_mypertamina_reviews = scrape_my_pertamina(target_data=10000)
+display(df_mypertamina_reviews.head())
+------------------------------------------------------------
+[Cell 4] CODE:
+print(df_mypertamina_reviews[['content','score','sentiment']].head())
+------------------------------------------------------------
+[Cell 5] CODE:
+print("Distribusi Label:")
+print(df_mypertamina_reviews['sentiment'].value_counts())
+------------------------------------------------------------
+[Cell 6] CODE:
+df_mypertamina_reviews['sentiment'].value_counts().plot(kind='bar', color=['red', 'green', 'blue'])
+------------------------------------------------------------
+[Cell 8] CODE:
+df_mypertamina_reviews = pd.read_csv('/content/mypertamina_final_10k (1).csv')
+------------------------------------------------------------
+[Cell 9] CODE:
+import regex as re
+------------------------------------------------------------
+[Cell 10] CODE:
+import pandas as pd # Ensure pandas is imported for pd.isna
+import regex as re
+
+def base_cleaning(text):
+  if pd.isna(text):
+    return "" # Return an empty string for NaN or None values
+  text = str(text).lower()
+  text = re.sub(r'http\S+www\S+|https\S+','', text) #Hapus URL
+  text = re.sub(r'[^a-z\s]', '', text) # Hapus semua karakter yang BUKAN huruf a-z dan BUKAN spasi
+  text = re.sub(r's\+',' ', text).strip() #Hapus spasi berlebih
+  return text
+------------------------------------------------------------
+[Cell 11] CODE:
+slangdict = pd.read_csv('/content/slang.csv')
+
+print(slangdict.head())
+print(slangdict.columns)
+
+------------------------------------------------------------
+[Cell 12] CODE:
+slangdict = pd.read_csv('/content/slang.csv')
+slangdict = dict(zip(slangdict['slang'], slangdict['formal']))
+
+def fix_slangwords(text):
+  words = text.split()
+  fixed_words = []
+
+  for word in words:
+    if word in slangdict:
+      fixed_words.append(slangdict[word])
+    else:
+      fixed_words.append(word)
+
+  return ' '.join(fixed_words)
+
+#ex:
+teks_alay = "aku mah juga gatau jirr gils bgt"
+print(fix_slangwords(teks_alay))
+------------------------------------------------------------
+[Cell 13] CODE:
+#Dataframe awal preprocessing
+df_mypertamina_reviews['text_basic'] = df_mypertamina_reviews['content'].apply(base_cleaning)
+df_mypertamina_reviews['text_normalized'] = df_mypertamina_reviews['text_basic'].apply(fix_slangwords)
+------------------------------------------------------------
+[Cell 15] CODE:
+pip install Sastrawi
+------------------------------------------------------------
+[Cell 16] CODE:
+from Sastrawi.Stemmer.StemmerFactory import StemmerFactory #stemming = ilang imbuhan
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.naive_bayes import MultinomialNB
+from Sastrawi.StopWordRemover.StopWordRemoverFactory import StopWordRemoverFactory
+#stopword = kata informasi tidak penting
+------------------------------------------------------------
+[Cell 18] CODE:
+import re
+
+def reduce_repeated_chars(text):
+    # Mencari karakter yang berulang 3 kali atau lebih,
+    # lalu menggantinya jadi cuma 2 karakter saja.
+    # Contoh: "baaaaaagus" -> "baagus"
+    return re.sub(r'(.)\1{2,}', r'\1\1', text)
+------------------------------------------------------------
+[Cell 19] CODE:
+df_mypertamina_reviews['text_reduce_chars'] = df_mypertamina_reviews['text_normalized'].apply(reduce_repeated_chars)
+------------------------------------------------------------
+[Cell 20] CODE:
+!pip install tqdm
+------------------------------------------------------------
+[Cell 21] CODE:
+from tqdm import tqdm
+tqdm.pandas()
+
+# Inisialisai dulu
+stemmer = StemmerFactory().create_stemmer()
+stopword = StopWordRemoverFactory().create_stop_word_remover()
+
+def preprocess_exp1(text):
+  # 3. (huruf ulang triple++)
+  text = re.sub(r'(.)\1{2,}', r'\1\1', text)
+  # 2. Stemming
+  text = stemmer.stem(text)
+  # 3. Stopword
+  text = stopword.remove(text)
+  return text
+
+# Kolom text preprocess u/ exp 1
+df_mypertamina_reviews['text_exp1'] = df_mypertamina_reviews['text_reduce_chars'].progress_apply(preprocess_exp1)
+------------------------------------------------------------
+[Cell 22] CODE:
+df_mypertamina_reviews['text_exp2-3'] = df_mypertamina_reviews['text_reduce_chars']
+------------------------------------------------------------
+[Cell 23] CODE:
+df_mypertamina_reviews.head()
+------------------------------------------------------------
+[Cell 24] CODE:
+# Simpan data u/ Machine Learning Klasik
+df_mypertamina_reviews[['text_exp1', 'sentiment']].to_csv('data_for_exp1.csv', index=False)
+
+# Simpan data u/ Deep Learning & BERT
+df_mypertamina_reviews[['text_exp2-3', 'sentiment']].to_csv('data_for_exp2_3.csv', index=False)
+------------------------------------------------------------
+[Cell 26] CODE:
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import classification_report, accuracy_score, confusion_matrix
+import seaborn as sns
+import matplotlib.pyplot as plt
+------------------------------------------------------------
+[Cell 27] CODE:
+# Load data
+df_exp1 = pd.read_csv('/content/data_for_exp1.csv')
+df_exp1 = df_exp1.dropna()
+
+df_exp1.head()
+------------------------------------------------------------
+[Cell 28] CODE:
+# Split data
+X = df_exp1['text_exp1']
+y = df_exp1['sentiment']
+
+X_train, X_test, y_train, y_test =train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
+#
+------------------------------------------------------------
+[Cell 29] CODE:
+# Ekstraksi fitur (TF-IDF)
+tfidf = TfidfVectorizer(max_features=5000)
+X_train_tfidf = tfidf.fit_transform(X_train)
+X_test_tfidf = tfidf.transform(X_test)
+------------------------------------------------------------
+[Cell 30] CODE:
+X_test_tfidf.shape
+------------------------------------------------------------
+[Cell 31] CODE:
+# Pelatihan model random Random Forest
+model_rf = RandomForestClassifier(n_estimators=100, random_state=42)
+model_rf.fit(X_train_tfidf, y_train)
+------------------------------------------------------------
+[Cell 32] CODE:
+import joblib
+
+# Save the Random Forest model
+joblib.dump(model_rf, 'random_forest_model.joblib')
+print("Model Random Forest berhasil disimpan sebagai 'random_forest_model.joblib'.")
+
+# Save the TF-IDF vectorizer
+joblib.dump(tfidf, 'tfidf_vectorizer1.joblib')
+print("TF-IDF Vectorizer berhasil disimpan sebagai 'tfidf_vectorizer.joblib'.")
+------------------------------------------------------------
+[Cell 33] CODE:
+y_pred = model_rf.predict(X_test_tfidf)
+
+print(f"Akurasi Eksperimen 1: {accuracy_score(y_test, y_pred):.2%}")
+print("\nLaporan Klasifikasi:\n", classification_report(y_test, y_pred))
+------------------------------------------------------------
+[Cell 35] CODE:
+df_mypertamina_reviews = pd.read_csv('/content/mypertamina_final_10k (1).csv')
+df_mypertamina_reviews.head()
+------------------------------------------------------------
+[Cell 37] CODE:
+import pandas as pd
+import numpy as np
+from tensorflow.keras.preprocessing.text import Tokenizer
+from tensorflow.keras.preprocessing.sequence import pad_sequences
+from sklearn.preprocessing import LabelEncoder
+from sklearn.utils import class_weight
+------------------------------------------------------------
+[Cell 38] CODE:
+# Load Data
+df_exp2_3 = pd.read_csv('/content/data_for_exp2_3.csv')
+df_exp2_3 = df_exp2_3.dropna(subset=['text_exp2-3']) # Drop rows with NaN values in the text column
+------------------------------------------------------------
+[Cell 39] CODE:
+synonyms_mypertamina = {
+    'aplikasi': ['app', 'program', 'sistem'],
+    'bagus': ['baik', 'oke', 'mantap'],
+    'tidak': ['nggak', 'bukan', 'tak'],
+    'suka': ['gemar', 'senang', 'demen'],
+    'buruk': ['jelek', 'payah', 'parah', 'cacat'],
+    'susah': ['sulit', 'repot', 'payah'],
+    'error': ['galat', 'masalah', 'gagal'],
+    'bantu': ['tolong', 'dukung', 'mendukung'],
+    'cepat': ['lekas', 'sigap'],
+    'lama': ['lambat', 'telat'],
+    'sering': ['kerap', 'acap'],
+    'kali': ['waktu', 'saat'],
+    'sistem': ['aplikasi', 'jaringan'],
+    'pelayanan': ['layanan', 'servis'],
+    'mudah': ['gampang', 'praktis']
+}
+
+def synonym_replacement(text, synonym_dict):
+    import random
+    words = text.split()
+    new_words = []
+    for word in words:
+        cleaned_word = word.lower() # Pastikan kata dalam huruf kecil
+        if cleaned_word in synonym_dict:
+            synonym = random.choice(synonym_dict[cleaned_word])
+            new_words.append(synonym) # Menambahkan sinonim
+        else:
+            new_words.append(word) # Jika tidak ada sinonim, gunakan kata aslinya
+    return ' '.join(new_words)
+------------------------------------------------------------
+[Cell 40] CODE:
+# Filter data dengan sentimen 'neutral'
+df_neutral = df_exp2_3[df_exp2_3['sentiment'] == 'neutral'].copy()
+
+# Targetkan jumlah data 'neutral' agar lebih seimbang (misal, 3x lipat jumlah asli)
+target_augmentation_factor = 3
+
+augmented_neutral_data = []
+for _ in range(target_augmentation_factor):
+    # Aplikasi augmentasi ke setiap teks netral
+    df_augmented = df_neutral.copy()
+    df_augmented['text_exp2-3'] = df_augmented['text_exp2-3'].apply(lambda x: synonym_replacement(str(x), synonyms_mypertamina))
+    augmented_neutral_data.append(df_augmented)
+
+# Gabungkan data neutral asli dan data augmentasi
+df_neutral_augmented = pd.concat([df_neutral] + augmented_neutral_data, ignore_index=True)
+
+print(f"Jumlah data neutral sebelum augmentasi: {len(df_neutral)}")
+print(f"Jumlah data neutral setelah augmentasi: {len(df_neutral_augmented)}")
+
+# Gabungkan data augmentasi dengan data non-neutral asli
+df_exp2_3_augmented = pd.concat([df_exp2_3[df_exp2_3['sentiment'] != 'neutral'], df_neutral_augmented], ignore_index=True)
+
+print(f"Distribusi sentimen setelah augmentasi:\n{df_exp2_3_augmented['sentiment'].value_counts()}")
+
+# Sekarang, df_exp2_3_augmented akan menjadi DataFrame baru yang bisa Anda gunakan untuk melatih model LSTM
+------------------------------------------------------------
+[Cell 41] CODE:
+df_exp2_3_augmented.to_csv('df_mypertamina_reviews_augmented.csv', index=False)
+print("DataFrame yang telah diaugmentasi berhasil disimpan sebagai 'df_mypertamina_reviews_augmented.csv'")
+------------------------------------------------------------
+[Cell 42] CODE:
+import numpy as np
+
+# 2. Encode Label (Negative: 0, Neutral: 1, Positive: 2) from augmented data
+le = LabelEncoder()
+y_augmented = le.fit_transform(df_exp2_3_augmented['sentiment'])
+
+------------------------------------------------------------
+[Cell 43] CODE:
+# 3. Tokenisasi from augmented data
+max_words = 10000
+max_len = 100  # Maksimal 100 kata per ulasan
+tokenizer = Tokenizer(num_words=max_words, lower=True)
+tokenizer.fit_on_texts(df_exp2_3_augmented['text_exp2-3'])
+
+X_augmented = tokenizer.texts_to_sequences(df_exp2_3_augmented['text_exp2-3'])
+X_augmented = pad_sequences(X_augmented, maxlen=max_len)
+
+------------------------------------------------------------
+[Cell 44] CODE:
+# Hitung Class Weights (Solusi Recall Neutral Rendah) for augmented data
+weights_augmented = class_weight.compute_class_weight(
+    class_weight='balanced',
+    classes=np.unique(y_augmented),
+    y=y_augmented
+)
+class_weights_augmented = dict(enumerate(weights_augmented))
+print("Bobot per kelas (setelah augmentasi):", class_weights_augmented)
+
+------------------------------------------------------------
+[Cell 46] CODE:
+# Pake fitur Word Embedding
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import Embedding, LSTM, Dense, SpatialDropout1D, Dropout
+
+model = Sequential([
+    Embedding(max_words, 150, input_length=max_len),
+    SpatialDropout1D(0.2),
+    LSTM(64, dropout=0.2, recurrent_dropout=0.2),
+    Dense(32, activation='relu'),
+    Dropout(0.2),
+    Dense(3, activation='softmax')
+])
+
+model.compile(loss='sparse_categorical_crossentropy', optimizer='adam', metrics=['accuracy'])
+------------------------------------------------------------
+[Cell 47] CODE:
+from sklearn.model_selection import train_test_split
+
+# Split augmented data
+X_train, X_test, y_train, y_test = train_test_split(X_augmented, y_augmented, test_size=0.2, random_state=42, stratify=y_augmented)
+
+history = model.fit(
+    X_train, y_train,
+    epochs=10,
+    batch_size=64,
+    validation_split=0.1,
+    class_weight=class_weights_augmented, # Menggunakan bobot kelas yang baru dihitung
+    verbose=1
+)
+
+------------------------------------------------------------
+[Cell 48] CODE:
+from sklearn.metrics import classification_report
+
+y_pred = np.argmax(model.predict(X_test), axis=1)
+print(classification_report(y_test, y_pred, target_names=['negative', 'neutral', 'positive']))
+------------------------------------------------------------
+[Cell 49] CODE:
+model.save('sentiment_lstm_model.h5')
+print("Model LSTM berhasil disimpan sebagai 'sentiment_lstm_model.h5'")
+------------------------------------------------------------
+[Cell 51] CODE:
+# Force install versi yang saling kenal satu sama lain
+!pip install -q "tensorflow<2.16" "transformers[tf]" "keras<3.0"
+------------------------------------------------------------
+[Cell 52] CODE:
+import torch
+from transformers import BertTokenizer, BertForSequenceClassification, Trainer, TrainingArguments
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import accuracy_score, recall_score, precision_score, f1_score, classification_report
+import pandas as pd
+import numpy as np
+------------------------------------------------------------
+[Cell 53] CODE:
+df_exp3 = pd.read_csv('/content/df_mypertamina_reviews_augmented.csv').dropna()
+df_exp3.head()
+------------------------------------------------------------
+[Cell 54] CODE:
+# PASTIKAN GPU KONEK
+# 1. Load Model & Tokenizer
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+print(f"Menggunakan device: {device}")
+------------------------------------------------------------
+[Cell 55] CODE:
+# Load Tokenizer dan IndoBERT
+exp3_BERT = 'indobenchmark/indobert-base-p1'
+tokenizer = BertTokenizer.from_pretrained(exp3_BERT)
+model = BertForSequenceClassification.from_pretrained(exp3_BERT, num_labels=3).to(device)
+------------------------------------------------------------
+[Cell 56] CODE:
+from sklearn.preprocessing import LabelEncoder
+le = LabelEncoder()
+
+X = df_exp3['text_exp2-3'].values.astype(str)
+y = le.fit_transform(df_exp3['sentiment'])
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.1, random_state=42, stratify=y
+)
+------------------------------------------------------------
+[Cell 57] CODE:
+# Class dataset PyTorch
+class MyPertaminaDataset(torch.utils.data.Dataset):
+  def __init__(self, encodings, labels):
+    self.encodings = encodings
+    self.labels = labels
+
+  def __getitem__(self, idx):
+    item = {key: torch.tensor(val[idx]) for key, val in self.encodings.items()}
+    item['labels'] = torch.tensor(self.labels[idx])
+    return item
+
+  def __len__(self):
+    return len(self.labels)
+------------------------------------------------------------
+[Cell 58] CODE:
+# 3. Tokenisasi
+train_encodings = tokenizer(list(X_train), truncation=True, padding=True, max_length=128)
+test_encodings = tokenizer(list(X_test), truncation=True, padding=True, max_length=128)
+
+train_dataset = MyPertaminaDataset(train_encodings, y_train)
+test_dataset = MyPertaminaDataset(test_encodings, y_test)
+------------------------------------------------------------
+[Cell 59] CODE:
+# Ini fungsi untuk menghitung metrik saat evaluasi
+def compute_metrics(pred):
+    labels = pred.label_ids
+    preds = pred.predictions.argmax(-1)
+    acc = accuracy_score(labels, preds)
+    return {'accuracy': acc}
+------------------------------------------------------------
+[Cell 60] CODE:
+# Setting parameter training yang sudah diperbarui
+training_args = TrainingArguments(
+    output_dir='./results',
+    num_train_epochs=4,
+    per_device_train_batch_size=16,
+    per_device_eval_batch_size=16,
+    learning_rate=1e-5,
+    warmup_steps=500,
+    weight_decay=0.01,
+    logging_dir='./logs',
+    logging_steps=10,
+    eval_strategy="epoch"
+)
+------------------------------------------------------------
+[Cell 61] CODE:
+trainer = Trainer(
+    model=model,
+    args=training_args,
+    train_dataset=train_dataset,
+    eval_dataset=test_dataset,
+    load_best_model_at_end=True
+    compute_metrics=compute_metrics,
+)
+
+# START LATIHAN
+print("LATIHAN FINE TUNING IndoBERT - PyTorch")
+trainer.train()
+------------------------------------------------------------
+[Cell 62] CODE:
+# Prediksi data test
+predictions = trainer.predict(test_dataset)
+preds = np.argmax(predictions.predictions, axis=-1)
+
+# Print Classification Report
+print("\n HASIL AKHIR EKSPERIMEN 3 IndoBERT")
+print(classification_report(y_test, preds, target_names=['Negative', 'Neutral', 'Positive']))
+------------------------------------------------------------
+[Cell 63] CODE:
+model.save_pretrained('./indobert_sentiment_model')
+tokenizer.save_pretrained('./indobert_sentiment_model')
+print("Model IndoBERT dan tokenizer berhasil disimpan di folder './indobert_sentiment_model'")
+------------------------------------------------------------
+[Cell 65] CODE:
+dummy_texts = [
+    "Aplikasi ini terkadang bagus terkadang jelek tapi aku tetap terbantu",
+    "Susah sekali daftar, selalu error",
+    "Cukup bagus sih, tapi agak lemot",
+    "Sangat membantu sekali! Top dah",
+    "Aplikasi ini biasa saja, tidak ada yang istimewa."
+]
+
+label_map = {0: "Negatif", 1: "Netral", 2: "Positif"}
+
+print("\n--- Testing IndoBERT Model with Custom Texts ---")
+for i, text_dummy in enumerate(dummy_texts):
+
+    processed_text = preprocess_text_exp2_3(text_dummy)
+
+    # 3. Tokenisasi
+    inputs = tokenizer(processed_text, return_tensors="pt", truncation=True, padding=True, max_length=128).to(device)
+
+    # 4. Prediksi
+    model.eval() # Set model ke mode evaluasi
+    with torch.no_grad():
+        outputs = model(**inputs)
+        prediction = torch.argmax(outputs.logits, dim=-1).item()
+
+    # 5. Mapping Label
+    hasil = label_map[prediction]
+
+    print(f"\nTeks Asli {i+1}: {text_dummy}")
+    print(f"Teks yang Diproses {i+1}: {processed_text}")
+    print(f"Hasil Prediksi {i+1}: {hasil}")
+------------------------------------------------------------
+
+--- TEXT OUTPUTS ---
+
+[Cell 0] OUTPUT (stream):
+Requirement already satisfied: google-play-scraper in /usr/local/lib/python3.12/dist-packages (1.2.7)
+
+------------------------------------------------------------
+[Cell 3] OUTPUT (stream):
+Memulai scraping dari awal...
+📊 Progress: 200/10000
+📊 Progress: 400/10000
+📊 Progress: 600/10000
+Checkpoint berhasil disimpan.
+📊 Progress: 800/10000
+📊 Progress: 1000/10000
+Checkpoint berhasil disimpan.
+📊 Progress: 1200/10000
+📊 Progress: 1400/10000
+📊 Progress: 1600/10000
+Checkpoint berhasil disimpan.
+📊 Progress: 1800/10000
+📊 Progress: 2000/10000
+Checkpoint berhasil disimpan.
+📊 Progress: 2200/10000
+📊 Progress: 2400/10000
+📊 Progress: 2600/10000
+Checkpoint berhasil disimpan.
+📊 Progress: 2800/10000
+📊 Progress: 3000/10000
+Checkpoint berhasil disimpan.
+📊 Progress: 3200/10000
+📊 Progress: 3400/10000
+📊 Progress: 3600/10000
+Checkpoint berhasil disimpan.
+📊 Progress: 3800/10000
+📊 Progress: 4000/10000
+Checkpoint berhasil disimpan.
+📊 Progress: 4200/10000
+📊 Progress: 4400/10000
+📊 Progress: 4600/10000
+Checkpoint berhasil disimpan.
+📊 Progress: 4800/10000
+📊 Progress: 5000/10000
+Checkpoint berhasil disimpan.
+📊 Progress: 5200/10000
+📊 Progress: 5400/10000
+📊 Progress: 5600/10000
+Checkpoint berhasil disimpan.
+📊 Progress: 5800/10000
+📊 Progress: 6000/10000
+Checkpoint berhasil disimpan.
+📊 Progress: 6200/10000
+📊 Progress: 6400/10000
+📊 Progress: 6600/10000
+Checkpoint berhasil disimpan.
+📊 Progress: 6800/10000
+📊 Progress: 7000/10000
+Checkpoint berhasil disimpan.
+📊 Progress: 7200/10000
+📊 Progress: 7400/10000
+📊 Progress: 7600/10000
+Checkpoint berhasil disimpan.
+📊 Progress: 7800/10000
+📊 Progress: 8000/10000
+Checkpoint berhasil disimpan.
+📊 Progress: 8200/10000
+📊 Progress: 8400/10000
+📊 Progress: 8600/10000
+Checkpoint berhasil disimpan.
+📊 Progress: 8800/10000
+📊 Progress: 9000/10000
+Checkpoint berhasil disimpan.
+📊 Progress: 9200/10000
+📊 Progress: 9400/10000
+📊 Progress: 9600/10000
+Checkpoint berhasil disimpan.
+📊 Progress: 9800/10000
+📊 Progress: 10000/10000
+Checkpoint berhasil disimpan.
+✨ SELESAI! Total 10000 data disimpan ke 'mypertamina_final_10k.csv'
+
+------------------------------------------------------------
+[Cell 3] OUTPUT (stream):
+/usr/local/lib/python3.12/dist-packages/google/colab/_dataframe_summarizer.py:88: UserWarning: Could not infer format, so each element will be parsed individually, falling back to `dateutil`. To ensure parsing is consistent and as-expected, please specify a format.
+  cast_date_col = pd.to_datetime(column, errors="coerce")
+/usr/local/lib/python3.12/dist-packages/google/colab/_dataframe_summarizer.py:88: UserWarning: Could not infer format, so each element will be parsed individually, falling back to `dateutil`. To ensure parsing is consistent and as-expected, please specify a format.
+  cast_date_col = pd.to_datetime(column, errors="coerce")
+
+------------------------------------------------------------
+[Cell 3] OUTPUT (display_data:data):
+                               reviewId              userName  \
+0  f5c291d3-e6ba-4ad2-977f-f23e0c1782e7  Nanda Risnaldo putra   
+1  0dc23d06-c22a-468f-ad64-35175671ecfd           Arnol Thenu   
+2  c162969b-83f9-432d-a231-df38ae8cb584         Agus Surisman   
+3  e852ebaa-7789-46de-910e-5fa226b5350f           Ary Subagyo   
+4  c9c95d53-c592-4477-8fb8-6c5e0f045be2              Aldi Agi   
+
+                                           userImage  \
+0  https://play-lh.googleusercontent.com/a/ACg8oc...   
+1  https://play-lh.googleusercontent.com/a-/ALV-U...   
+2  https://play-lh.googleusercontent.com/a/ACg8oc...   
+3  https://play-lh.googleusercontent.com/a/ACg8oc...   
+4  https://play-lh.googleusercontent.com/a-/ALV-U...   
+
+                                             content  score  thumbsUpCount  \
+0  apa" di persulitt, susah bener, ngelanggar eng...      1              0   
+1                                                 ok      5              0   
+2  alhamdulillah membantu, semoga selalu lancar g...      5              0   
+3                                                 ok      5              0   
+4  verifikasi di tolak kurang bener cara foto ken...      2              0   
+
+  reviewCreatedVersion                  at  \
+0                 None 2026-04-11 13:13:54   
+1                4.7.9 2026-04-11 11:53:38   
+2                4.7.9 2026-04-11 10:25:00   
+3                4.7.9 2026-04-11 10:09:30   
+4                4.7.9 2026-04-11 07:29:21   
+
+                                        replyContent           repliedAt  \
+0  Hai, Sobat Nanda. Mohon maaf atas ketidaknyama... 2026-04-12 05:08:03   
+1  Hai, Sobat Arnol. Terima kasih sudah setia men... 2026-04-12 05:12:50   
+2  Hai, Sobat Agus. Terima kasih telah menggunaka... 2026-04-11 11:59:41   
+3  Hai, Sobat Ary. Terima kasih telah menggunakan... 2026-04-11 12:00:45   
+4  Hai, Sobat Aldi. Mohon maaf atas ketidaknyaman... 2026-04-11 12:01:35   
+
+  appVersion sentiment  
+0       None  negative  
+1      4.7.9  posit
+------------------------------------------------------------
+[Cell 4] OUTPUT (stream):
+                                             content  score sentiment
+0  apa" di persulitt, susah bener, ngelanggar eng...      1  negative
+1                                                 ok      5  positive
+2  alhamdulillah membantu, semoga selalu lancar g...      5  positive
+3                                                 ok      5  positive
+4  verifikasi di tolak kurang bener cara foto ken...      2  negative
+
+------------------------------------------------------------
+[Cell 5] OUTPUT (stream):
+Distribusi Label:
+sentiment
+positive    5289
+negative    4235
+neutral      476
+Name: count, dtype: int64
+
+------------------------------------------------------------
+[Cell 6] OUTPUT (execute_result:data):
+<Axes: xlabel='sentiment'>
+------------------------------------------------------------
+[Cell 6] OUTPUT (display_data:data):
+<Figure size 640x480 with 1 Axes>
+------------------------------------------------------------
+[Cell 11] OUTPUT (stream):
+     slang   formal
+0     udah    sudah
+1      gua      aku
+2     ntar    nanti
+3  be like  seperti
+4      aja     saja
+Index(['slang', 'formal'], dtype='object')
+
+------------------------------------------------------------
+[Cell 12] OUTPUT (stream):
+aku mah juga tidak tahu anjing gila sekali
+
+------------------------------------------------------------
+[Cell 15] OUTPUT (stream):
+Collecting Sastrawi
+  Downloading Sastrawi-1.0.1-py2.py3-none-any.whl.metadata (909 bytes)
+Downloading Sastrawi-1.0.1-py2.py3-none-any.whl (209 kB)
+[?25l   [90m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[0m [32m0.0/209.7 kB[0m [31m?[0m eta [36m-:--:--[0m[2K   [90m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[0m [32m209.7/209.7 kB[0m [31m18.9 MB/s[0m eta [36m0:00:00[0m
+[?25hInstalling collected packages: Sastrawi
+Successfully installed Sastrawi-1.0.1
+
+------------------------------------------------------------
+[Cell 20] OUTPUT (stream):
+Requirement already satisfied: tqdm in /usr/local/lib/python3.12/dist-packages (4.67.3)
+
+------------------------------------------------------------
+[Cell 21] OUTPUT (stream):
+100%|██████████| 12000/12000 [12:24<00:00, 16.13it/s]
+
+------------------------------------------------------------
+[Cell 23] OUTPUT (execute_result:data):
+                               reviewId              userName  \
+0  f5c291d3-e6ba-4ad2-977f-f23e0c1782e7  Nanda Risnaldo putra   
+1  0dc23d06-c22a-468f-ad64-35175671ecfd           Arnol Thenu   
+2  c162969b-83f9-432d-a231-df38ae8cb584         Agus Surisman   
+3  e852ebaa-7789-46de-910e-5fa226b5350f           Ary Subagyo   
+4  c9c95d53-c592-4477-8fb8-6c5e0f045be2              Aldi Agi   
+
+                                           userImage  \
+0  https://play-lh.googleusercontent.com/a/ACg8oc...   
+1  https://play-lh.googleusercontent.com/a-/ALV-U...   
+2  https://play-lh.googleusercontent.com/a/ACg8oc...   
+3  https://play-lh.googleusercontent.com/a/ACg8oc...   
+4  https://play-lh.googleusercontent.com/a-/ALV-U...   
+
+                                             content  score  thumbsUpCount  \
+0  apa" di persulitt, susah bener, ngelanggar eng...      1              0   
+1                                                 ok      5              0   
+2  alhamdulillah membantu, semoga selalu lancar g...      5              0   
+3                                                 ok      5              0   
+4  verifikasi di tolak kurang bener cara foto ken...      2              0   
+
+  reviewCreatedVersion                   at  \
+0                  NaN  2026-04-11 13:13:54   
+1                4.7.9  2026-04-11 11:53:38   
+2                4.7.9  2026-04-11 10:25:00   
+3                4.7.9  2026-04-11 10:09:30   
+4                4.7.9  2026-04-11 07:29:21   
+
+                                        replyContent            repliedAt  \
+0  Hai, Sobat Nanda. Mohon maaf atas ketidaknyama...  2026-04-12 05:08:03   
+1  Hai, Sobat Arnol. Terima kasih sudah setia men...  2026-04-12 05:12:50   
+2  Hai, Sobat Agus. Terima kasih telah menggunaka...  2026-04-11 11:59:41   
+3  Hai, Sobat Ary. Terima kasih telah menggunakan...  2026-04-11 12:00:45   
+4  Hai, Sobat Aldi. Mohon maaf atas ketidaknyaman...  2026-04-11 12:01:35   
+
+  appVersion sentiment                                   
+------------------------------------------------------------
+[Cell 27] OUTPUT (execute_result:data):
+                                           text_exp1 sentiment
+0  apa persulitt susah benar ngelanggar tau bloki...  negative
+2   alhamdulilah bantu moga selalu lancar ada ganggu  positive
+4  verifikasi tolak kurang benar cara foto kendar...  negative
+5                                       respon telat  negative
+6                                          oke punya  positive
+[HTML output available]
+
+------------------------------------------------------------
+[Cell 30] OUTPUT (execute_result:data):
+(2269, 5000)
+------------------------------------------------------------
+[Cell 31] OUTPUT (execute_result:data):
+RandomForestClassifier(random_state=42)
+------------------------------------------------------------
+[Cell 32] OUTPUT (stream):
+Model Random Forest berhasil disimpan sebagai 'random_forest_model.joblib'.
+TF-IDF Vectorizer berhasil disimpan sebagai 'tfidf_vectorizer.joblib'.
+
+------------------------------------------------------------
+[Cell 33] OUTPUT (stream):
+Akurasi Eksperimen 1: 88.28%
+
+Laporan Klasifikasi:
+               precision    recall  f1-score   support
+
+    negative       0.84      0.94      0.89       990
+     neutral       0.85      0.30      0.44       111
+    positive       0.93      0.89      0.91      1168
+
+    accuracy                           0.88      2269
+   macro avg       0.87      0.71      0.74      2269
+weighted avg       0.88      0.88      0.88      2269
+
+
+------------------------------------------------------------
+[Cell 35] OUTPUT (execute_result:data):
+                               reviewId  ... sentiment
+0  f5c291d3-e6ba-4ad2-977f-f23e0c1782e7  ...  negative
+1  0dc23d06-c22a-468f-ad64-35175671ecfd  ...  positive
+2  c162969b-83f9-432d-a231-df38ae8cb584  ...  positive
+3  e852ebaa-7789-46de-910e-5fa226b5350f  ...  positive
+4  c9c95d53-c592-4477-8fb8-6c5e0f045be2  ...  negative
+
+[5 rows x 12 columns]
+------------------------------------------------------------
+[Cell 40] OUTPUT (stream):
+Jumlah data neutral sebelum augmentasi: 567
+Jumlah data neutral setelah augmentasi: 2268
+Distribusi sentimen setelah augmentasi:
+sentiment
+positive    6405
+negative    4954
+neutral     2268
+Name: count, dtype: int64
+
+------------------------------------------------------------
+[Cell 41] OUTPUT (stream):
+DataFrame yang telah diaugmentasi berhasil disimpan sebagai 'df_mypertamina_reviews_augmented.csv'
+
+------------------------------------------------------------
+[Cell 44] OUTPUT (stream):
+Bobot per kelas (setelah augmentasi): {0: np.float64(0.916902166599381), 1: np.float64(2.0027924750146973), 2: np.float64(0.7091855321363518)}
+
+------------------------------------------------------------
+[Cell 46] OUTPUT (stream):
+/usr/local/lib/python3.12/dist-packages/keras/src/layers/core/embedding.py:100: UserWarning: Argument `input_length` is deprecated. Just remove it.
+  warnings.warn(
+
+------------------------------------------------------------
+[Cell 47] OUTPUT (stream):
+Epoch 1/10
+[1m154/154[0m [32m━━━━━━━━━━━━━━━━━━━━[0m[37m[0m [1m67s[0m 381ms/step - accuracy: 0.7053 - loss: 0.8096 - val_accuracy: 0.8231 - val_loss: 0.5169
+Epoch 2/10
+[1m154/154[0m [32m━━━━━━━━━━━━━━━━━━━━[0m[37m[0m [1m66s[0m 431ms/step - accuracy: 0.8510 - loss: 0.4555 - val_accuracy: 0.8524 - val_loss: 0.4229
+Epoch 3/10
+[1m154/154[0m [32m━━━━━━━━━━━━━━━━━━━━[0m[37m[0m [1m57s[0m 371ms/step - accuracy: 0.9001 - loss: 0.3278 - val_accuracy: 0.8799 - val_loss: 0.3720
+Epoch 4/10
+[1m154/154[0m [32m━━━━━━━━━━━━━━━━━━━━[0m[37m[0m [1m82s[0m 372ms/step - accuracy: 0.9194 - loss: 0.2653 - val_accuracy: 0.8708 - val_loss: 0.3998
+Epoch 5/10
+[1m154/154[0m [32m━━━━━━━━━━━━━━━━━━━━[0m[37m[0m [1m56s[0m 366ms/step - accuracy: 0.9337 - loss: 0.2228 - val_accuracy: 0.8808 - val_loss: 0.3768
+Epoch 6/10
+[1m154/154[0m [32m━━━━━━━━━━━━━━━━━━━━[0m[37m[0m [1m83s[0m 371ms/step - accuracy: 0.9399 - loss: 0.2013 - val_accuracy: 0.8873 - val_loss: 0.3796
+Epoch 7/10
+[1m154/154[0m [32m━━━━━━━━━━━━━━━━━━━━[0m[37m[0m [1m59s[0m 384ms/step - accuracy: 0.9459 - loss: 0.1833 - val_accuracy: 0.8671 - val_loss: 0.4259
+Epoch 8/10
+[1m154/154[0m [32m━━━━━━━━━━━━━━━━━━━━[0m[37m[0m [1m80s[0m 370ms/step - accuracy: 0.9503 - loss: 0.1689 - val_accuracy: 0.8818 - val_loss: 0.4260
+Epoch 9/10
+[1m154/154[0m [32m━━━━━━━━━━━━━━━━━━━━[0m[37m[0m [1m58s[0m 374ms/step - accuracy: 0.9552 - loss: 0.1536 - val_accuracy: 0.8772 - val_loss: 0.4529
+Epoch 10/10
+[1m154/154[0m [32m━━━━━━━━━━━━━━━━━━━━[0m[37m[0m [1m57s[0m 373ms/step - accuracy: 0.9579 - loss: 0.1411 - val_accuracy: 0.8818 - val_loss: 0.4482
+
+------------------------------------------------------------
+[Cell 48] OUTPUT (stream):
+[1m86/86[0m [32m━━━━━━━━━━━━━━━━━━━━[0m[37m[0m [1m7s[0m 81ms/step
+              precision    recall  f1-score   support
+
+    negative       0.89      0.84      0.86       991
+     neutral       0.78      0.88      0.83       454
+    positive       0.90      0.90      0.90      1281
+
+    accuracy                           0.87      2726
+   macro avg       0.86      0.87      0.86      2726
+weighted avg       0.88      0.87      0.87      2726
+
+
+------------------------------------------------------------
+[Cell 49] OUTPUT (stream):
+WARNING:absl:You are saving your model as an HDF5 file via `model.save()` or `keras.saving.save_model(model)`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')` or `keras.saving.save_model(model, 'my_model.keras')`. 
+
+------------------------------------------------------------
+[Cell 49] OUTPUT (stream):
+Model LSTM berhasil disimpan sebagai 'sentiment_lstm_model.h5'
+
+------------------------------------------------------------
+[Cell 51] OUTPUT (stream):
+[31mERROR: Could not find a version that satisfies the requirement tensorflow<2.16 (from versions: 2.16.0rc0, 2.16.1, 2.16.2, 2.17.0rc0, 2.17.0rc1, 2.17.0, 2.17.1, 2.18.0rc0, 2.18.0rc1, 2.18.0rc2, 2.18.0, 2.18.1, 2.19.0rc0, 2.19.0, 2.19.1, 2.20.0rc0, 2.20.0, 2.21.0rc0, 2.21.0rc1, 2.21.0)[0m[31m
+[0m[31mERROR: No matching distribution found for tensorflow<2.16[0m[31m
+[0m
+------------------------------------------------------------
+[Cell 53] OUTPUT (execute_result:data):
+                                         text_exp2-3 sentiment
+0  apa di persulitt susah benar ngelanggar tidak ...  negative
+1                                                 ok  positive
+2  alhamdulilah membantu semoga selalu lancar tid...  positive
+3                                                 ok  positive
+4  verifikasi di tolak kurang benar cara foto ken...  negative
+[HTML output available]
+
+------------------------------------------------------------
+[Cell 54] OUTPUT (stream):
+Menggunakan device: cuda
+
+------------------------------------------------------------
+[Cell 55] OUTPUT (stream):
+/usr/local/lib/python3.12/dist-packages/huggingface_hub/utils/_auth.py:94: UserWarning: 
+The secret `HF_TOKEN` does not exist in your Colab secrets.
+To authenticate with the Hugging Face Hub, create a token in your settings tab (https://huggingface.co/settings/tokens), set it as secret in your Google Colab and restart your session.
+You will be able to reuse this secret in all of your notebooks.
+Please note that authentication is recommended but still optional to access public models or datasets.
+  warnings.warn(
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+WARNING:huggingface_hub.utils._http:Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+
+------------------------------------------------------------
+[Cell 55] OUTPUT (display_data:data):
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]
+------------------------------------------------------------
+[Cell 55] OUTPUT (stream):
+BertForSequenceClassification LOAD REPORT from: indobenchmark/indobert-base-p1
+Key               | Status  | 
+------------------+---------+-
+classifier.weight | MISSING | 
+classifier.bias   | MISSING | 
+
+Notes:
+- MISSING	:those params were newly initialized because missing from the checkpoint. Consider training on your downstream task.
+
+------------------------------------------------------------
+[Cell 60] OUTPUT (stream):
+`logging_dir` is deprecated and will be removed in v5.2. Please set `TENSORBOARD_LOGGING_DIR` instead.
+
+------------------------------------------------------------
+[Cell 61] OUTPUT (stream):
+LATIHAN FINE TUNING IndoBERT - PyTorch
+
+------------------------------------------------------------
+[Cell 61] OUTPUT (display_data:data):
+<IPython.core.display.HTML object>
+[HTML output available]
+
+------------------------------------------------------------
+[Cell 61] OUTPUT (display_data:data):
+Writing model shards:   0%|          | 0/1 [00:00<?, ?it/s]
+------------------------------------------------------------
+[Cell 61] OUTPUT (display_data:data):
+Writing model shards:   0%|          | 0/1 [00:00<?, ?it/s]
+------------------------------------------------------------
+[Cell 61] OUTPUT (display_data:data):
+Writing model shards:   0%|          | 0/1 [00:00<?, ?it/s]
+------------------------------------------------------------
+[Cell 61] OUTPUT (display_data:data):
+Writing model shards:   0%|          | 0/1 [00:00<?, ?it/s]
+------------------------------------------------------------
+[Cell 61] OUTPUT (display_data:data):
+Writing model shards:   0%|          | 0/1 [00:00<?, ?it/s]
+------------------------------------------------------------
+[Cell 61] OUTPUT (display_data:data):
+Writing model shards:   0%|          | 0/1 [00:00<?, ?it/s]
+------------------------------------------------------------
+[Cell 61] OUTPUT (display_data:data):
+Writing model shards:   0%|          | 0/1 [00:00<?, ?it/s]
+------------------------------------------------------------
+[Cell 61] OUTPUT (execute_result:data):
+TrainOutput(global_step=3068, training_loss=0.3060962781115803, metrics={'train_runtime': 1455.0944, 'train_samples_per_second': 33.713, 'train_steps_per_second': 2.108, 'total_flos': 2621793650950656.0, 'train_loss': 0.3060962781115803, 'epoch': 4.0})
+------------------------------------------------------------
+[Cell 62] OUTPUT (display_data:data):
+<IPython.core.display.HTML object>
+------------------------------------------------------------
+[Cell 62] OUTPUT (stream):
+
+ HASIL AKHIR EKSPERIMEN 3 IndoBERT
+              precision    recall  f1-score   support
+
+    Negative       0.90      0.88      0.89       495
+     Neutral       0.86      0.83      0.84       227
+    Positive       0.91      0.94      0.92       641
+
+    accuracy                           0.90      1363
+   macro avg       0.89      0.88      0.88      1363
+weighted avg       0.90      0.90      0.90      1363
+
+
+------------------------------------------------------------
+[Cell 63] OUTPUT (display_data:data):
+Writing model shards:   0%|          | 0/1 [00:00<?, ?it/s]
+------------------------------------------------------------
+[Cell 63] OUTPUT (stream):
+Model IndoBERT dan tokenizer berhasil disimpan di folder './indobert_sentiment_model'
+
+------------------------------------------------------------
+[Cell 65] OUTPUT (stream):
+
+--- Testing IndoBERT Model with Custom Texts ---
+
+Teks Asli 1: Aplikasi ini terkadang bagus terkadang jelek tapi aku tetap terbantu
+Teks yang Diproses 1: aplikasi ini terkadang bagus terkadang jelek tapi aku tetap terbantu
+Hasil Prediksi 1: Positif
+
+Teks Asli 2: Susah sekali daftar, selalu error
+Teks yang Diproses 2: susah sekali daftar selalu error
+Hasil Prediksi 2: Negatif
+
+Teks Asli 3: Cukup bagus sih, tapi agak lemot
+Teks yang Diproses 3: cukup bagus sih tapi agak lemot
+Hasil Prediksi 3: Positif
+
+Teks Asli 4: Sangat membantu sekali! Top dah
+Teks yang Diproses 4: sangat membantu sekali top dah
+Hasil Prediksi 4: Positif
+
+------------------------------------------------------------
